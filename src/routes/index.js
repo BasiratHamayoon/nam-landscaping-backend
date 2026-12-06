@@ -2,22 +2,24 @@ import { Router } from "express"
 import authRoutes from "./auth.routes.js"
 import serviceRoutes from "./service.routes.js"
 import contactRoutes from "./contact.routes.js"
-import settingsRoutes from "./settings.routes.js" 
+import settingsRoutes from "./settings.routes.js"
+import productRoutes from "./product.routes.js" // <-- Import product routes
 
 const router = Router()
 
 router.get("/health", (req, res) => {
   res.status(200).json({
     success: true,
-    message: "NAM Landscaping API is running",
+    message: "The Maple Landscaping API is running",
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
   })
 })
 
 router.use("/auth", authRoutes)
+router.use("/products", productRoutes) // <-- Mount products router
 router.use("/services", serviceRoutes)
 router.use("/contacts", contactRoutes)
-router.use("/settings", settingsRoutes) // <-- ADD THIS
+router.use("/settings", settingsRoutes)
 
 export default router
