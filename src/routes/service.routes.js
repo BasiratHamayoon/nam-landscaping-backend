@@ -1,37 +1,80 @@
-import { Router } from "express"
-import { protect } from "../middlewares/auth.middleware.js"
-import { upload } from "../middlewares/upload.middleware.js"
-import { validateRequest } from "../middlewares/validate.middleware.js"
-import { createServiceValidator, updateServiceValidator } from "../validators/service.validator.js"
+import { Router } from 'express';
 import {
-  createService,
-  getAllServices,
-  getServiceBySlug,
-  getServiceById,
-  updateService,
-  deleteService,
-  deleteGalleryImage,
-  toggleServiceStatus,
-} from "../controllers/service.controller.js"
+  getPublicServices,
+  getPublicServiceBySlug,
+  getPublicSubServiceBySlug,
+  getAdminServices,
+  getAdminSubServiceById,
+  createSubService,
+  updateSubService,
+  toggleSubServiceStatus,
+  deleteSubService,
+  getAdminPillars,
+  createServicePillar,
+  updateServicePillar,
+  deleteServicePillar,
+} from '../controllers/service.controller.js';
+import {
+  validateCreateSubService,
+  validateUpdateSubService,
+  validateServicePillar,
+} from '../validators/service.validator.js';
+import { protect } from '../middlewares/auth.middleware.js';
+import { upload } from '../middlewares/multer.middleware.js';
 
-const router = Router()
+const router = Router();
 
-const serviceUploadFields = upload.fields([
-  { name: "icon", maxCount: 1 },
-  { name: "coverImage", maxCount: 1 },
-  { name: "gallery", maxCount: 10 },
-])
+// ============================================================================
+// PROTECTED ADMIN ROUTES (`/dashboard/services`, `/new`, `/[id]`)
+// ============================================================================
+router.get('/admin/all', protect, getAdminServices);
 
-router.get("/", getAllServices)
-router.get("/slug/:slug", getServiceBySlug)
+router.get('/admin/pillars', protect, getAdminPillars);
 
-router.use(protect)
+router.post(
+  '/admin/pillars',
+  protect,
+  upload.single('image'),
+  validateServicePillar,
+  createServicePillar
+);
 
-router.get("/:id", getServiceById)
-router.post("/", serviceUploadFields, createServiceValidator, validateRequest, createService)
-router.put("/:id", serviceUploadFields, updateServiceValidator, validateRequest, updateService)
-router.patch("/:id/toggle", toggleServiceStatus)
-router.delete("/:id/gallery/:publicId", deleteGalleryImage)
-router.delete("/:id", deleteService)
+router.put(
+  '/admin/pillars/:id',
+  protect,
+  upload.single('image'),
+  updateServicePillar
+);
 
-export default router
+router.delete('/admin/pillars/:id', protect, deleteServicePillar);
+
+router.get('/admin/:id', protect, getAdminSubServiceById);
+
+router.post(
+  '/admin',
+  protect,
+  upload.single('image'),
+  validateCreateSubService,
+  createSubService
+);
+
+router.put(
+  '/admin/:id',
+  protect,
+  upload.single('image'),
+  validateUpdateSubService,
+  updateSubService
+);
+
+router.patch('/admin/:id/toggle-status', protect, toggleSubServiceStatus);
+
+router.delete('/admin/:id', protect, deleteSubService);
+
+// ============================================================================
+// PUBLIC STOREFRONT & NAVBAR ROUTES (`/services`, `/[service]`, `/[service]/[subService]`)
+// ============================================================================
+router.get('/', getPublicServices);
+router.get('/:serviceSlug', getPublicServiceBySlug);
+router.get('/:serviceSlug/:subServiceSlug', getPublicSubServiceBySlug);
+
+export default router;
