@@ -1,45 +1,123 @@
-import mongoose from "mongoose"
+import mongoose from "mongoose";
 
 const settingsSchema = new mongoose.Schema(
   {
-    // We force this schema to only ever have one document
-    singleton: {
+    singletonKey: {
       type: String,
-      default: "NAM_SETTINGS",
+      default: "SYSTEM_SETTINGS",
       unique: true,
       immutable: true,
     },
-    siteInfo: {
-      siteName: { type: String, default: "NAM Landscaping" },
-      footerText: { type: String, default: "Cultivating Excellence in Every Landscape." },
-      logoUrl: { type: String, default: "" },
-      logoPublicId: { type: String, default: "" },
+    companyProfile: {
+      companyName: {
+        type: String,
+        default: "The Maple Landscaping LLC",
+        trim: true,
+      },
+      licenseNumber: {
+        type: String,
+        default: "CN-4829104-DXB",
+        trim: true,
+      },
+      trnNumber: {
+        type: String,
+        default: "100492817400003",
+        trim: true,
+      },
+      vatRate: {
+        type: Number,
+        default: 5,
+        min: 0,
+        max: 100,
+      },
+      email: {
+        type: String,
+        default: "info@themaplelandscaping.com",
+        trim: true,
+        lowercase: true,
+      },
+      supportHotline: {
+        type: String,
+        default: "+971 58 645 3671",
+        trim: true,
+      },
+      headquarters: {
+        type: String,
+        default: "Al Quoz Industrial Area 3, Dubai, UAE",
+        trim: true,
+      },
+      freeDeliveryThreshold: {
+        type: Number,
+        default: 200,
+      },
+      topBannerText: {
+        type: String,
+        default: "Free Delivery & Consultation on Orders Above AED 200",
+        trim: true,
+      },
     },
-    contact: {
-      email: { type: String, default: "info@namlandscaping.ae" },
-      phonePrimary: { type: String, default: "+971 50 123 4567" },
-      phoneSecondary: { type: String, default: "" },
-      whatsapp: { type: String, default: "971501234567" },
-      address: { type: String, default: "Dubai, United Arab Emirates" },
-      workingHours: { type: String, default: "Monday - Saturday | 8:00 AM - 6:00 PM" },
+    notifications: {
+      emailVipLeads: {
+        type: Boolean,
+        default: true,
+      },
+      smsHighValueOrders: {
+        type: Boolean,
+        default: true,
+      },
+      weeklyExecutiveDigest: {
+        type: Boolean,
+        default: true,
+      },
+      lowStockAlerts: {
+        type: Boolean,
+        default: true,
+      },
     },
-    socialLinks: {
-      facebook: { type: String, default: "" },
-      instagram: { type: String, default: "" },
-      linkedin: { type: String, default: "" },
-      twitter: { type: String, default: "" },
-      youtube: { type: String, default: "" },
+    pricingRules: {
+      minContractValue: {
+        type: Number,
+        default: 25000,
+        min: 0,
+      },
+      defaultPaymentTerms: {
+        type: String,
+        default: "50% Advance Deposit, 30% Civil Works, 20% Handover",
+        trim: true,
+      },
     },
-    seo: {
-      defaultMetaTitle: { type: String, default: "NAM Landscaping | Luxury Landscape Design in Dubai" },
-      defaultMetaDescription: { type: String, default: "Premier landscaping company in the UAE specializing in luxury garden design, hardscaping, and pool construction." },
+    security: {
+      require2FA: {
+        type: Boolean,
+        default: false,
+      },
+      sessionTimeoutMinutes: {
+        type: Number,
+        enum: [15, 30, 60, 120],
+        default: 60,
+      },
     },
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Admin",
+      default: null,
     },
   },
-  { timestamps: true }
-)
+  {
+    timestamps: true,
+  }
+);
 
-export const Settings = mongoose.model("Settings", settingsSchema)
+// Helper static to always return the single settings document
+settingsSchema.statics.getSingleton = async function () {
+  let settings = await this.findOne({ singletonKey: "SYSTEM_SETTINGS" });
+  if (!settings) {
+    settings = await this.create({ singletonKey: "SYSTEM_SETTINGS" });
+  }
+  return settings;
+};
+
+const Settings =
+  mongoose.models.Settings || mongoose.model("Settings", settingsSchema);
+
+export default Settings;
