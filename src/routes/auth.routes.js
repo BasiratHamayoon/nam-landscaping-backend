@@ -23,17 +23,23 @@ import {
 
 const router = Router()
 
-// Public Routes (Admin Postman Registration & Login)
+// Public Routes
 router.post("/register", registerValidator, validateRequest, register)
 router.post("/login", authLimiter, loginValidator, validateRequest, login)
 router.post("/forgot-password", authLimiter, forgotPasswordValidator, validateRequest, forgotPassword)
+
+// Supports both URL param and POST body token
 router.put("/reset-password/:token", resetPasswordValidator, validateRequest, resetPassword)
+router.post("/reset-password", resetPasswordValidator, validateRequest, resetPassword)
+router.put("/reset-password", resetPasswordValidator, validateRequest, resetPassword)
+
 router.post("/logout", logout)
 
-// Protected Routes (Requires JWT Cookie)
+// Protected Routes
 router.use(protect)
 router.get("/me", getMe)
 router.put("/update-profile", updateProfileValidator, validateRequest, updateProfile)
 router.put("/update-password", updatePasswordValidator, validateRequest, updatePassword)
+router.put("/change-password", updatePasswordValidator, validateRequest, updatePassword) // Alias
 
 export default router

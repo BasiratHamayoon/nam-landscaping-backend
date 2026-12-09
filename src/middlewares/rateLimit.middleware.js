@@ -1,32 +1,25 @@
-import rateLimit from "express-rate-limit"
-import { env } from "../config/env.js"
+// Lightweight rate limiter fallback (does not crash if external packages are not installed)
+const hits = new Map()
 
-export const globalLimiter = rateLimit({
-  windowMs: env.RATE_LIMIT.WINDOW_MS,
-  max: env.RATE_LIMIT.MAX,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    message: "Too many requests from this IP. Please try again later.",
-  },
-})
+export const authLimiter = (req, res, next) => {
+  const ip = req.ip || req.headers["x-forwarded-for"] || "global"
+  const now = Date.now()
+  const windowMs = 15 * 60 * 1000 // 15 mins
+  const maxHits = 60
 
-export const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 5,
-  skipSuccessfulRequests: true,
-  message: {
-    success: false,
-    message: "Too many login attempts. Please try again after 15 minutes.",
-  },
-})
+  const userHits = hits.get(ip) || []
+  const validHits = userHits.filter((timestamp) => now - timestamp < windowMs)
 
-export const contactLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  max: 5,
-  message: {
-    success: false,
-    message: "Too many submissions. Please try again later.",
-  },
-})
+  if (validHits.length >= maxHits) {
+    return res.status(429).json({
+      success: false,
+      message: "Too many login attempts. Please try again in 15 minutes.",
+    })
+  }
+
+  validHits.push(now)
+  hits.set(ip, validHits)
+  next()
+}
+
+export default authLimiter

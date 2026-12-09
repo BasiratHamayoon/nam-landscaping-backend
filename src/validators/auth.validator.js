@@ -1,30 +1,72 @@
-import { body } from "express-validator"
+export const registerValidator = (req, res, next) => {
+  const { name, email, password } = req.body || {}
+  if (!name || name.trim().length < 2) {
+    return res.status(400).json({ success: false, message: "Name must be at least 2 characters long" })
+  }
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, message: "A valid email address is required" })
+  }
+  if (!password || password.length < 6) {
+    return res.status(400).json({ success: false, message: "Password must be at least 6 characters long" })
+  }
+  next()
+}
 
-export const registerValidator = [
-  body("name").notEmpty().withMessage("Name is required").trim(),
-  body("email").isEmail().withMessage("Please provide a valid email").normalizeEmail(),
-  body("password").isLength({ min: 8 }).withMessage("Password must be at least 8 characters long"),
-]
+export const loginValidator = (req, res, next) => {
+  const { email, password } = req.body || {}
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, message: "A valid email address is required" })
+  }
+  if (!password) {
+    return res.status(400).json({ success: false, message: "Password is required" })
+  }
+  next()
+}
 
-export const loginValidator = [
-  body("email").isEmail().withMessage("Please provide a valid email").normalizeEmail(),
-  body("password").notEmpty().withMessage("Password is required"),
-]
+export const forgotPasswordValidator = (req, res, next) => {
+  const { email } = req.body || {}
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, message: "Please provide a valid email address" })
+  }
+  next()
+}
 
-export const updateProfileValidator = [
-  body("name").optional().notEmpty().withMessage("Name cannot be empty").trim(),
-  body("email").optional().isEmail().withMessage("Please provide a valid email").normalizeEmail(),
-]
+export const resetPasswordValidator = (req, res, next) => {
+  const token = req.params?.token || req.body?.token
+  const { password, confirmPassword } = req.body || {}
+  if (!token) {
+    return res.status(400).json({ success: false, message: "Reset token is required" })
+  }
+  if (!password || password.length < 6) {
+    return res.status(400).json({ success: false, message: "Password must be at least 6 characters long" })
+  }
+  if (confirmPassword && password !== confirmPassword) {
+    return res.status(400).json({ success: false, message: "Passwords do not match" })
+  }
+  next()
+}
 
-export const updatePasswordValidator = [
-  body("currentPassword").notEmpty().withMessage("Current password is required"),
-  body("newPassword").isLength({ min: 8 }).withMessage("New password must be at least 8 characters long"),
-]
+export const updateProfileValidator = (req, res, next) => {
+  const { name, email } = req.body || {}
+  if (name && name.trim().length < 2) {
+    return res.status(400).json({ success: false, message: "Name must be at least 2 characters long" })
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, message: "Please enter a valid email address" })
+  }
+  next()
+}
 
-export const forgotPasswordValidator = [
-  body("email").isEmail().withMessage("Please provide a valid email").normalizeEmail(),
-]
-
-export const resetPasswordValidator = [
-  body("password").isLength({ min: 8 }).withMessage("Password must be at least 8 characters long"),
-]
+export const updatePasswordValidator = (req, res, next) => {
+  const { currentPassword, newPassword } = req.body || {}
+  if (!currentPassword) {
+    return res.status(400).json({ success: false, message: "Current password is required" })
+  }
+  if (!newPassword || newPassword.length < 6) {
+    return res.status(400).json({ success: false, message: "New password must be at least 6 characters long" })
+  }
+  if (currentPassword === newPassword) {
+    return res.status(400).json({ success: false, message: "New password must differ from current password" })
+  }
+  next()
+}

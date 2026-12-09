@@ -14,6 +14,7 @@ const allowedOrigins = [
   "http://localhost:3001",
   "http://localhost:3002",
   "http://127.0.0.1:3000",
+  "http://127.0.0.1:3001",
   process.env.CORS_ORIGIN,
   process.env.ADMIN_PANEL_URL,
   process.env.FRONTEND_URL,
@@ -22,7 +23,7 @@ const allowedOrigins = [
 const corsOptions = {
   origin: function (origin, callback) {
     if (!origin) return callback(null, true)
-    
+
     if (
       origin.startsWith("http://localhost:") ||
       origin.startsWith("http://127.0.0.1:") ||
@@ -62,17 +63,21 @@ app.use(cookieParser())
 app.use(mongoSanitize())
 app.use(hpp())
 
+// Root API Health & Brand Check
 app.get("/", (req, res) => {
   res.status(200).json({
     success: true,
-    message: "NAM Landscaping API Running Successfully",
+    company: "The Maple Landscaping LLC",
+    message: "The Maple Landscaping API Running Successfully",
     healthCheck: "/api/v1/health",
     version: "1.0.0",
   })
 })
 
+// Master API v1 Router
 app.use("/api/v1", indexRouter)
 
+// 404 Route Handler
 app.use((req, res, next) => {
   res.status(404).json({
     success: false,
@@ -80,6 +85,7 @@ app.use((req, res, next) => {
   })
 })
 
+// Global Error Handler
 app.use(errorHandler)
 
 export default app
