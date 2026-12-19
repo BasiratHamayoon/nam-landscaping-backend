@@ -10,7 +10,7 @@ import whatsappRoutes from "./whatsapp.routes.js";
 import settingsRoutes from "./settings.routes.js";
 import notificationRoutes from "./notification.routes.js";
 import searchRoutes from "./search.routes.js";
-import dashboardRoutes from "./dashboard.routes.js"
+import dashboardRoutes from "./dashboard.routes.js";
 
 const router = Router();
 
@@ -34,6 +34,6 @@ router.use("/whatsapp", whatsappRoutes);
 router.use("/settings", settingsRoutes);
 router.use("/notifications", notificationRoutes);
 router.use("/search", searchRoutes);
-router.use("/dashboard", dashboardRoutes)
+router.use("/dashboard", dashboardRoutes);
 
 export default router;

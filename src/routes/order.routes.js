@@ -20,13 +20,19 @@ import { protect } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
-// Public: checkout / contract / tracking
-router.post("/", checkoutEcommerceOrder);
-router.post("/contract-request", createContractRequest);
+// ==========================================
+// 🛍️ PUBLIC STOREFRONT (NO AUTH REQUIRED)
+// ==========================================
+router.post("/checkout", checkoutEcommerceOrder);
+router.post("/", checkoutEcommerceOrder); // Alias
+router.post("/contract", createContractRequest);
+router.post("/contract-request", createContractRequest); // Alias
 router.get("/track/:id", trackOrderPublic);
 router.get("/invoice/:id", getPublicInvoice);
 
-// Admin
+// ==========================================
+// 🔒 ADMIN ONLY ROUTES (STRICT PROTECT)
+// ==========================================
 router.use(protect);
 
 router.get("/admin/all", getAllOrdersAdmin);

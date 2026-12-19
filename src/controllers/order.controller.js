@@ -1,3 +1,4 @@
+// backend/controllers/Order.controller.js
 import mongoose from "mongoose";
 import Order from "../models/Order.model.js";
 import Cart from "../models/Cart.model.js";
@@ -42,9 +43,9 @@ const buildWaLink = (phone, message) =>
 const getWhatsappPhone = async () => {
   try {
     const cfg = await WhatsappConfig.findOne();
-    if (cfg?.phoneNumber) return cfg.phoneNumber;
+    if (cfg?.phoneNumber) return cfg.phoneNumber.replace(/[^\d]/g, "");
   } catch {}
-  return "971501234567";
+  return "971586453671";
 };
 
 const parseBudgetToNumber = (str = "") => {
@@ -106,7 +107,7 @@ export const checkoutEcommerceOrder = asyncHandler(async (req, res) => {
     if (cartDoc && cartDoc.items.length > 0) {
       orderItems = cartDoc.items.map((ci) => ({
         productId: ci.productId,
-        name: ci.title,
+        name: ci.title || ci.name,
         category: "E-Commerce Product",
         price: ci.price,
         quantity: ci.quantity,
@@ -118,7 +119,7 @@ export const checkoutEcommerceOrder = asyncHandler(async (req, res) => {
   if (orderItems.length === 0 && value.items && value.items.length > 0) {
     orderItems = value.items.map((it) => ({
       productId: it.productId || "",
-      name: it.name,
+      name: it.name || it.title,
       category: it.category || "E-Commerce Product",
       price: it.price,
       quantity: it.quantity,
@@ -126,11 +127,12 @@ export const checkoutEcommerceOrder = asyncHandler(async (req, res) => {
       image: it.image || "",
     }));
   }
-  if (orderItems.length === 0) throw new ApiError(400, "Your cart is empty. Please add products before checkout.");
+  if (orderItems.length === 0)
+    throw new ApiError(400, "Your cart is empty. Please add products before checkout.");
 
   const serviceTitle =
     value.serviceTitle ||
-    (orderItems.length === 1 ? orderItems[0].name : `E-Commerce Plant Order (${orderItems.length} items)`);
+    (orderItems.length === 1 ? orderItems[0].name : `Specimen Plant Order (${orderItems.length} items)`);
 
   const order = await Order.create({
     type: "E-Commerce Purchase",
@@ -148,7 +150,7 @@ export const checkoutEcommerceOrder = asyncHandler(async (req, res) => {
     sessionId: value.sessionId || "",
     items: orderItems,
     customerMessage: value.customerMessage || "",
-    milestone: "Order Received - Awaiting Approval",
+    milestone: "Order Received - Awaiting Site Review",
     completionPercentage: 5,
   });
 
@@ -161,7 +163,7 @@ export const checkoutEcommerceOrder = asyncHandler(async (req, res) => {
   await decrementStock(orderItems);
 
   const waPhone = await getWhatsappPhone();
-  const waMessage = `Hello Royal Plantscape! I just placed order ${order.customId} (${serviceTitle}) worth AED ${Number(order.totalAmount).toLocaleString()}. Name: ${order.customerName}. Please confirm my order.`;
+  const waMessage = `Hello The Maple Landscaping LLC! I just placed order ${order.customId} (${serviceTitle}) worth AED ${Number(order.totalAmount).toLocaleString()}. Name: ${order.customerName}. Please confirm my order.`;
   const whatsappLink = buildWaLink(waPhone, waMessage);
   const invoiceNo = `INV-${order.customId.replace("ORD-", "")}`;
 
@@ -169,7 +171,7 @@ export const checkoutEcommerceOrder = asyncHandler(async (req, res) => {
     new ApiResponse(
       201,
       { order, invoiceNo, whatsappLink, referenceId: order.customId, remainingBalance: order.totalAmount },
-      "Order placed successfully. Our team will contact you shortly for confirmation."
+      "Order placed successfully. The Maple Landscaping LLC team will contact you shortly for confirmation."
     )
   );
 });
@@ -212,14 +214,14 @@ export const createContractRequest = asyncHandler(async (req, res) => {
   const waPhone = await getWhatsappPhone();
   const whatsappLink = buildWaLink(
     waPhone,
-    `Hello! I requested a service contract ${order.customId} for "${value.serviceTitle}" at ${order.location}. Name: ${order.customerName}.`
+    `Hello The Maple Landscaping LLC! I requested a service contract ${order.customId} for "${value.serviceTitle}" at ${order.location}. Name: ${order.customerName}.`
   );
 
   return res.status(201).json(
     new ApiResponse(
       201,
       { order, whatsappLink, referenceId: order.customId, invoiceNo: `INV-${order.customId.replace("ORD-", "")}` },
-      "Contract request submitted successfully. Our consultant will schedule a site survey."
+      "Contract request submitted successfully. Our landscape consultant will schedule a site survey."
     )
   );
 });
@@ -257,7 +259,7 @@ export const trackOrderPublic = asyncHandler(async (req, res) => {
         timeline: order.timeline,
         projectManager: order.projectManager,
         leadEngineer: order.leadEngineer,
-        whatsappLink: buildWaLink(waPhone, `Hello! I need help with my order ${order.customId} (${order.serviceTitle}).`),
+        whatsappLink: buildWaLink(waPhone, `Hello The Maple Landscaping LLC! I need help with my order ${order.customId} (${order.serviceTitle}).`),
       },
       "Order tracking details retrieved"
     )
@@ -291,9 +293,9 @@ export const getPublicInvoice = asyncHandler(async (req, res) => {
         paidAmount: order.paidAmount,
         remainingBalance,
         companyInfo: {
-          name: "Royal Plantscape / The Maple Landscaping",
-          phone: "+971 50 123 4567",
-          email: "info@royalplantscape.com",
+          name: "The Maple Landscaping LLC",
+          phone: "+971 58 645 3671",
+          email: "info@themaplelandscaping.com",
           address: "Al Quoz Industrial Area 3, Dubai, UAE",
         },
       },

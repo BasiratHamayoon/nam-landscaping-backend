@@ -25,13 +25,24 @@ const transformCart = (doc, ret) => {
 
 const cartSchema = new mongoose.Schema(
   {
-    sessionId: { type: String, required: true, unique: true, index: true, trim: true },
+    sessionId: {
+      type: String,
+      required: true,
+      unique: true,
+      index: true,
+      trim: true,
+    },
     items: { type: [cartItemSchema], default: [] },
     subtotal: { type: Number, default: 0 },
     vatAmount: { type: Number, default: 0 },
     totalAmount: { type: Number, default: 0 },
     totalCount: { type: Number, default: 0 },
-    status: { type: String, enum: ["Active", "Converted", "Abandoned"], default: "Active", index: true },
+    status: {
+      type: String,
+      enum: ["Active", "Converted", "Abandoned"],
+      default: "Active",
+      index: true,
+    },
     lastActiveAt: { type: Date, default: Date.now },
   },
   {
@@ -57,9 +68,12 @@ cartSchema.pre("save", function (next) {
       });
       const sub = this.items.reduce((s, it) => s + (Number(it.total) || 0), 0);
       this.subtotal = sub;
-      this.vatAmount = Math.round(sub * 0.05);
-      this.totalAmount = this.subtotal + this.vatAmount;
-      this.totalCount = this.items.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+      this.vatAmount = Math.round(sub * 0.05 * 100) / 100;
+      this.totalAmount = Math.round((this.subtotal + this.vatAmount) * 100) / 100;
+      this.totalCount = this.items.reduce(
+        (s, it) => s + (Number(it.quantity) || 0),
+        0
+      );
     } else {
       this.subtotal = 0;
       this.vatAmount = 0;
@@ -74,4 +88,6 @@ cartSchema.pre("save", function (next) {
 });
 
 const Cart = mongoose.models.Cart || mongoose.model("Cart", cartSchema);
+
+export { Cart };
 export default Cart;
