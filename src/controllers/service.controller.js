@@ -1,10 +1,16 @@
 import mongoose from 'mongoose';
-import { ServicePillar, SubService } from '../models/Service.model.js';
+import {
+  ServicePillar,
+  SubService,
+  DEFAULT_PILLAR_IMAGE,
+  DEFAULT_SERVICE_IMAGE,
+} from '../models/Service.model.js';
 import ApiError from '../utils/ApiError.js';
 import ApiResponse from '../utils/ApiResponse.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { uploadToCloudinary, deleteFromCloudinary } from '../utils/cloudinary.js';
 
+// Helper: Ensure slug uniqueness
 const generateUniqueSlug = async (Model, title, excludeId = null) => {
   const baseSlug = String(title)
     .toLowerCase()
@@ -25,6 +31,7 @@ const generateUniqueSlug = async (Model, title, excludeId = null) => {
   return slug;
 };
 
+// Helper: Resolve parent pillar by ObjectId, slug, or title
 const resolveParentPillar = async (pillarIdentifier) => {
   if (!pillarIdentifier) return null;
 
@@ -43,7 +50,48 @@ const resolveParentPillar = async (pillarIdentifier) => {
   return pillar;
 };
 
+// Helper: Process buffer, base64 data URI, or URL image
+const processUploadedImage = async (file, rawImageInput, folder = 'maple-landscaping/services', fallback = DEFAULT_SERVICE_IMAGE) => {
+  if (file && file.buffer) {
+    try {
+      const uploadResult = await uploadToCloudinary(file.buffer, folder);
+      return {
+        url: uploadResult.secure_url,
+        publicId: uploadResult.public_id,
+      };
+    } catch (err) {
+      console.warn('Cloudinary buffer upload warning:', err.message);
+    }
+  }
+
+  const candidate = typeof rawImageInput === 'string' ? rawImageInput.trim() : '';
+
+  if (candidate.startsWith('data:image')) {
+    try {
+      const uploadResult = await uploadToCloudinary(candidate, folder);
+      if (uploadResult?.secure_url) {
+        return {
+          url: uploadResult.secure_url,
+          publicId: uploadResult.public_id,
+        };
+      }
+    } catch (err) {
+      console.warn('Base64 direct upload warning:', err.message);
+      return { url: candidate, publicId: null };
+    }
+  }
+
+  if (candidate.length > 0) {
+    return { url: candidate, publicId: null };
+  }
+
+  return { url: fallback, publicId: null };
+};
+
 const buildDetailDescriptionObject = (entity, parentPillar = null) => {
+  const fallbackImg = parentPillar?.image || DEFAULT_SERVICE_IMAGE;
+  const safeImg = entity.image && entity.image.trim() !== '' ? entity.image : fallbackImg;
+
   return {
     title: entity.title,
     name: entity.title,
@@ -55,10 +103,12 @@ const buildDetailDescriptionObject = (entity, parentPillar = null) => {
     inclusions: entity.features || [],
     benefits: entity.benefits || [],
     process: entity.process || [],
-    startingPrice: entity.startingPrice || 0,
+    startingPrice: entity.startingPrice || entity.price || 0,
+    price: entity.startingPrice || entity.price || 0,
     duration: entity.duration || 'N/A',
     warranty: entity.warranty || 'Included',
-    image: entity.image || (parentPillar ? parentPillar.image : ''),
+    image: safeImg,
+    coverImage: safeImg,
     parentCategory: parentPillar
       ? {
           id: String(parentPillar._id),
@@ -82,6 +132,11 @@ export const getPublicServices = asyncHandler(async (_req, res) => {
 
   const serviceCategories = pillars.map((pillar) => {
     const pillarJson = pillar.toJSON();
+    if (!pillarJson.image || pillarJson.image.trim() === '') {
+      pillarJson.image = DEFAULT_PILLAR_IMAGE;
+      pillarJson.coverImage = DEFAULT_PILLAR_IMAGE;
+    }
+
     const childSubItems = subServices
       .filter(
         (sub) =>
@@ -91,8 +146,15 @@ export const getPublicServices = asyncHandler(async (_req, res) => {
       )
       .map((sub) => {
         const subJson = sub.toJSON();
+        const safeSubImage =
+          subJson.image && subJson.image.trim() !== ''
+            ? subJson.image
+            : pillarJson.image || DEFAULT_SERVICE_IMAGE;
+
         return {
           ...subJson,
+          image: safeSubImage,
+          coverImage: safeSubImage,
           href: `/services/${pillar.slug}/${sub.slug}`,
           parentSlug: pillar.slug,
           parentName: pillar.title,
@@ -107,13 +169,22 @@ export const getPublicServices = asyncHandler(async (_req, res) => {
     };
   });
 
+  const normalizedSubServices = subServices.map((sub) => {
+    const json = sub.toJSON();
+    if (!json.image || json.image.trim() === '') {
+      json.image = DEFAULT_SERVICE_IMAGE;
+      json.coverImage = DEFAULT_SERVICE_IMAGE;
+    }
+    return json;
+  });
+
   return res.status(200).json(
     new ApiResponse(
       200,
       {
         serviceCategories,
         pillars: serviceCategories,
-        subServices,
+        subServices: normalizedSubServices,
       },
       'Services retrieved successfully'
     )
@@ -137,12 +208,16 @@ export const getPublicServiceBySlug = asyncHandler(async (req, res) => {
     if (directSub) {
       const parentPillar = await ServicePillar.findById(directSub.pillar);
       const description = buildDetailDescriptionObject(directSub, parentPillar);
+      const subJson = directSub.toJSON();
+
       return res.status(200).json(
         new ApiResponse(
           200,
           {
             service: {
-              ...directSub.toJSON(),
+              ...subJson,
+              image: subJson.image || DEFAULT_SERVICE_IMAGE,
+              coverImage: subJson.image || DEFAULT_SERVICE_IMAGE,
               parentSlug: parentPillar?.slug || directSub.pillarSlug,
               subItems: [],
             },
@@ -162,14 +237,22 @@ export const getPublicServiceBySlug = asyncHandler(async (req, res) => {
     status: 'Active',
   }).sort({ order: 1, createdAt: 1 });
 
-  const subItems = subServices.map((sub) => ({
-    ...sub.toJSON(),
-    href: `/services/${pillar.slug}/${sub.slug}`,
-    parentSlug: pillar.slug,
-  }));
+  const subItems = subServices.map((sub) => {
+    const sJson = sub.toJSON();
+    return {
+      ...sJson,
+      image: sJson.image || DEFAULT_SERVICE_IMAGE,
+      coverImage: sJson.image || DEFAULT_SERVICE_IMAGE,
+      href: `/services/${pillar.slug}/${sub.slug}`,
+      parentSlug: pillar.slug,
+    };
+  });
 
+  const pillarJson = pillar.toJSON();
   const serviceData = {
-    ...pillar.toJSON(),
+    ...pillarJson,
+    image: pillarJson.image || DEFAULT_PILLAR_IMAGE,
+    coverImage: pillarJson.image || DEFAULT_PILLAR_IMAGE,
     href: `/services/${pillar.slug}`,
     subItems,
   };
@@ -220,8 +303,13 @@ export const getPublicSubServiceBySlug = asyncHandler(async (req, res) => {
     status: 'Active',
   }).sort({ order: 1 });
 
+  const subJson = subService.toJSON();
+  const safeImg = subJson.image || DEFAULT_SERVICE_IMAGE;
+
   const subData = {
-    ...subService.toJSON(),
+    ...subJson,
+    image: safeImg,
+    coverImage: safeImg,
     href: `/services/${parentPillar.slug}/${subService.slug}`,
     parentSlug: parentPillar.slug,
     parentName: parentPillar.title,
@@ -302,8 +390,14 @@ export const getAdminServices = asyncHandler(async (req, res) => {
   const subServices = subServicesDocs.map((sub) => {
     const obj = sub.toJSON();
     const canonicalPillarId = String(sub.pillar || sub.pillarId);
+    const safeImage = obj.image && obj.image.trim() !== '' ? obj.image : DEFAULT_SERVICE_IMAGE;
+
     return {
       ...obj,
+      image: safeImage,
+      coverImage: safeImage,
+      price: obj.price || obj.startingPrice || 0,
+      startingPrice: obj.startingPrice || obj.price || 0,
       pillarId: canonicalPillarId,
       pillarTitle: pillarMap.get(canonicalPillarId) || 'General Landscaping',
     };
@@ -312,8 +406,12 @@ export const getAdminServices = asyncHandler(async (req, res) => {
   const formattedPillars = pillars.map((pillar) => {
     const pObj = pillar.toJSON();
     const packageCount = subServices.filter((s) => s.pillarId === pObj.id).length;
+    const safeImage = pObj.image && pObj.image.trim() !== '' ? pObj.image : DEFAULT_PILLAR_IMAGE;
+
     return {
       ...pObj,
+      image: safeImage,
+      coverImage: safeImage,
       packageCount,
     };
   });
@@ -355,13 +453,17 @@ export const getAdminSubServiceById = asyncHandler(async (req, res) => {
   }
 
   const pillars = await ServicePillar.find().sort({ order: 1, createdAt: 1 });
+  const subJson = subService.toJSON();
+  const safeImg = subJson.image || DEFAULT_SERVICE_IMAGE;
 
   return res.status(200).json(
     new ApiResponse(
       200,
       {
         service: {
-          ...subService.toJSON(),
+          ...subJson,
+          image: safeImg,
+          coverImage: safeImg,
           pillarId: String(subService.pillar || subService.pillarId),
         },
         pillars,
@@ -376,6 +478,7 @@ export const createSubService = asyncHandler(async (req, res) => {
     title,
     pillarId,
     startingPrice,
+    price,
     duration,
     warranty,
     description,
@@ -383,6 +486,7 @@ export const createSubService = asyncHandler(async (req, res) => {
     features,
     benefits,
     image,
+    coverImage,
     status,
     order,
   } = req.body;
@@ -393,15 +497,16 @@ export const createSubService = asyncHandler(async (req, res) => {
   }
 
   const slug = await generateUniqueSlug(SubService, title);
+  const rawImage = (image || coverImage || '').trim();
 
-  let imageUrl = image || '';
-  let imagePublicId = null;
+  const { url: imageUrl, publicId: imagePublicId } = await processUploadedImage(
+    req.file,
+    rawImage,
+    'maple-landscaping/services',
+    DEFAULT_SERVICE_IMAGE
+  );
 
-  if (req.file && req.file.buffer) {
-    const uploadResult = await uploadToCloudinary(req.file.buffer, 'maple-landscaping/services');
-    imageUrl = uploadResult.secure_url;
-    imagePublicId = uploadResult.public_id;
-  }
+  const resolvedPrice = Number(startingPrice !== undefined ? startingPrice : price || 0);
 
   const newSubService = await SubService.create({
     title: String(title).trim(),
@@ -409,7 +514,8 @@ export const createSubService = asyncHandler(async (req, res) => {
     pillar: parentPillar._id,
     pillarId: String(parentPillar._id),
     pillarSlug: parentPillar.slug,
-    startingPrice: Number(startingPrice) || 0,
+    startingPrice: resolvedPrice,
+    price: resolvedPrice,
     duration: duration ? String(duration).trim() : 'N/A',
     warranty: warranty ? String(warranty).trim() : 'Included',
     description: description ? String(description).trim() : '',
@@ -417,6 +523,7 @@ export const createSubService = asyncHandler(async (req, res) => {
     features: Array.isArray(features) ? features.filter((f) => f && f.trim() !== '') : [],
     benefits: Array.isArray(benefits) ? benefits.filter((b) => b && b.trim() !== '') : [],
     image: imageUrl,
+    coverImage: imageUrl,
     imagePublicId,
     order: order !== undefined ? Number(order) : 0,
     status: status || 'Active',
@@ -454,6 +561,7 @@ export const updateSubService = asyncHandler(async (req, res) => {
     title,
     pillarId,
     startingPrice,
+    price,
     duration,
     warranty,
     description,
@@ -461,6 +569,7 @@ export const updateSubService = asyncHandler(async (req, res) => {
     features,
     benefits,
     image,
+    coverImage,
     status,
     order,
   } = req.body;
@@ -480,15 +589,14 @@ export const updateSubService = asyncHandler(async (req, res) => {
     subService.pillarSlug = parentPillar.slug;
   }
 
-  if (startingPrice !== undefined) {
-    subService.startingPrice = Number(startingPrice) || 0;
+  const incomingPrice = startingPrice !== undefined ? startingPrice : price;
+  if (incomingPrice !== undefined) {
+    subService.startingPrice = Number(incomingPrice) || 0;
+    subService.price = Number(incomingPrice) || 0;
   }
-  if (duration !== undefined) {
-    subService.duration = String(duration).trim() || 'N/A';
-  }
-  if (warranty !== undefined) {
-    subService.warranty = String(warranty).trim() || 'Included';
-  }
+
+  if (duration !== undefined) subService.duration = String(duration).trim() || 'N/A';
+  if (warranty !== undefined) subService.warranty = String(warranty).trim() || 'Included';
   if (description !== undefined) {
     subService.description = String(description).trim();
     if (shortDescription === undefined) {
@@ -498,9 +606,7 @@ export const updateSubService = asyncHandler(async (req, res) => {
           : subService.description;
     }
   }
-  if (shortDescription !== undefined) {
-    subService.shortDescription = String(shortDescription).trim();
-  }
+  if (shortDescription !== undefined) subService.shortDescription = String(shortDescription).trim();
   if (features !== undefined) {
     subService.features = Array.isArray(features)
       ? features.filter((f) => f && f.trim() !== '')
@@ -511,26 +617,26 @@ export const updateSubService = asyncHandler(async (req, res) => {
       ? benefits.filter((b) => b && b.trim() !== '')
       : [];
   }
-  if (status !== undefined) {
-    subService.status = status;
-  }
-  if (order !== undefined) {
-    subService.order = Number(order);
-  }
+  if (status !== undefined) subService.status = status;
+  if (order !== undefined) subService.order = Number(order);
 
-  if (req.file && req.file.buffer) {
-    if (subService.imagePublicId) {
-      await deleteFromCloudinary(subService.imagePublicId);
+  // Handle image update
+  const rawImage = (image !== undefined ? image : coverImage);
+  if (req.file || (rawImage !== undefined && rawImage !== subService.image)) {
+    const { url: imageUrl, publicId: imagePublicId } = await processUploadedImage(
+      req.file,
+      rawImage,
+      'maple-landscaping/services',
+      subService.image || DEFAULT_SERVICE_IMAGE
+    );
+
+    if (imagePublicId && subService.imagePublicId && subService.imagePublicId !== imagePublicId) {
+      await deleteFromCloudinary(subService.imagePublicId).catch(() => {});
     }
-    const uploadResult = await uploadToCloudinary(req.file.buffer, 'maple-landscaping/services');
-    subService.image = uploadResult.secure_url;
-    subService.imagePublicId = uploadResult.public_id;
-  } else if (image !== undefined && image !== subService.image) {
-    if (subService.imagePublicId) {
-      await deleteFromCloudinary(subService.imagePublicId);
-      subService.imagePublicId = null;
-    }
-    subService.image = String(image).trim();
+
+    subService.image = imageUrl;
+    subService.coverImage = imageUrl;
+    if (imagePublicId) subService.imagePublicId = imagePublicId;
   }
 
   await subService.save();
@@ -599,7 +705,7 @@ export const deleteSubService = asyncHandler(async (req, res) => {
   }
 
   if (subService.imagePublicId) {
-    await deleteFromCloudinary(subService.imagePublicId);
+    await deleteFromCloudinary(subService.imagePublicId).catch(() => {});
   }
 
   const deletedId = String(subService._id);
@@ -616,8 +722,17 @@ export const deleteSubService = asyncHandler(async (req, res) => {
 
 export const getAdminPillars = asyncHandler(async (_req, res) => {
   const pillars = await ServicePillar.find().sort({ order: 1, createdAt: 1 });
+  const normalizedPillars = pillars.map((p) => {
+    const json = p.toJSON();
+    if (!json.image || json.image.trim() === '') {
+      json.image = DEFAULT_PILLAR_IMAGE;
+      json.coverImage = DEFAULT_PILLAR_IMAGE;
+    }
+    return json;
+  });
+
   return res.status(200).json(
-    new ApiResponse(200, pillars, 'Service pillars retrieved successfully')
+    new ApiResponse(200, normalizedPillars, 'Service pillars retrieved successfully')
   );
 });
 
@@ -628,6 +743,7 @@ export const createServicePillar = asyncHandler(async (req, res) => {
     shortDescription,
     description,
     image,
+    coverImage,
     startingPrice,
     duration,
     warranty,
@@ -638,15 +754,14 @@ export const createServicePillar = asyncHandler(async (req, res) => {
   } = req.body;
 
   const slug = await generateUniqueSlug(ServicePillar, title);
+  const rawImage = (image || coverImage || '').trim();
 
-  let imageUrl = image || '';
-  let imagePublicId = null;
-
-  if (req.file && req.file.buffer) {
-    const uploadResult = await uploadToCloudinary(req.file.buffer, 'maple-landscaping/pillars');
-    imageUrl = uploadResult.secure_url;
-    imagePublicId = uploadResult.public_id;
-  }
+  const { url: imageUrl, publicId: imagePublicId } = await processUploadedImage(
+    req.file,
+    rawImage,
+    'maple-landscaping/pillars',
+    DEFAULT_PILLAR_IMAGE
+  );
 
   const pillar = await ServicePillar.create({
     title: String(title).trim(),
@@ -655,6 +770,7 @@ export const createServicePillar = asyncHandler(async (req, res) => {
     shortDescription: shortDescription ? String(shortDescription).trim() : '',
     description: description ? String(description).trim() : '',
     image: imageUrl,
+    coverImage: imageUrl,
     imagePublicId,
     startingPrice: Number(startingPrice) || 0,
     duration: duration || 'N/A',
@@ -666,7 +782,7 @@ export const createServicePillar = asyncHandler(async (req, res) => {
   });
 
   return res.status(201).json(
-    new ApiResponse(201, pillar, 'Primary service pillar created successfully')
+    new ApiResponse(201, pillar.toJSON(), 'Primary service pillar created successfully')
   );
 });
 
@@ -684,6 +800,7 @@ export const updateServicePillar = asyncHandler(async (req, res) => {
     shortDescription,
     description,
     image,
+    coverImage,
     startingPrice,
     duration,
     warranty,
@@ -713,25 +830,28 @@ export const updateServicePillar = asyncHandler(async (req, res) => {
   if (order !== undefined) pillar.order = Number(order);
   if (status !== undefined) pillar.status = status;
 
-  if (req.file && req.file.buffer) {
-    if (pillar.imagePublicId) {
-      await deleteFromCloudinary(pillar.imagePublicId);
+  const rawImage = image !== undefined ? image : coverImage;
+  if (req.file || (rawImage !== undefined && rawImage !== pillar.image)) {
+    const { url: imageUrl, publicId: imagePublicId } = await processUploadedImage(
+      req.file,
+      rawImage,
+      'maple-landscaping/pillars',
+      pillar.image || DEFAULT_PILLAR_IMAGE
+    );
+
+    if (imagePublicId && pillar.imagePublicId && pillar.imagePublicId !== imagePublicId) {
+      await deleteFromCloudinary(pillar.imagePublicId).catch(() => {});
     }
-    const uploadResult = await uploadToCloudinary(req.file.buffer, 'maple-landscaping/pillars');
-    pillar.image = uploadResult.secure_url;
-    pillar.imagePublicId = uploadResult.public_id;
-  } else if (image !== undefined && image !== pillar.image) {
-    if (pillar.imagePublicId) {
-      await deleteFromCloudinary(pillar.imagePublicId);
-      pillar.imagePublicId = null;
-    }
-    pillar.image = String(image).trim();
+
+    pillar.image = imageUrl;
+    pillar.coverImage = imageUrl;
+    if (imagePublicId) pillar.imagePublicId = imagePublicId;
   }
 
   await pillar.save();
 
   return res.status(200).json(
-    new ApiResponse(200, pillar, 'Primary service pillar updated successfully')
+    new ApiResponse(200, pillar.toJSON(), 'Primary service pillar updated successfully')
   );
 });
 
@@ -752,7 +872,7 @@ export const deleteServicePillar = asyncHandler(async (req, res) => {
   }
 
   if (pillar.imagePublicId) {
-    await deleteFromCloudinary(pillar.imagePublicId);
+    await deleteFromCloudinary(pillar.imagePublicId).catch(() => {});
   }
 
   const deletedId = String(pillar._id);

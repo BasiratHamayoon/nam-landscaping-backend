@@ -1,5 +1,10 @@
 import mongoose from 'mongoose';
 
+export const DEFAULT_PILLAR_IMAGE =
+  'https://images.unsplash.com/photo-1584467735815-f778f274e296?auto=format&fit=crop&w=1200&q=80';
+export const DEFAULT_SERVICE_IMAGE =
+  'https://images.unsplash.com/photo-1576013551627-0cc20b96c2a7?auto=format&fit=crop&w=1200&q=80';
+
 const processStepSchema = new mongoose.Schema(
   {
     step: { type: Number, required: true },
@@ -9,6 +14,9 @@ const processStepSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// ============================================================================
+// SERVICE PILLAR SCHEMA (DIVISIONS)
+// ============================================================================
 const servicePillarSchema = new mongoose.Schema(
   {
     title: {
@@ -43,7 +51,12 @@ const servicePillarSchema = new mongoose.Schema(
     image: {
       type: String,
       trim: true,
-      default: '',
+      default: DEFAULT_PILLAR_IMAGE,
+    },
+    coverImage: {
+      type: String,
+      trim: true,
+      default: DEFAULT_PILLAR_IMAGE,
     },
     imagePublicId: {
       type: String,
@@ -95,6 +108,11 @@ const servicePillarSchema = new mongoose.Schema(
       transform: (_doc, ret) => {
         ret.id = String(ret._id);
         ret.name = ret.title;
+        // Never return an empty image string
+        if (!ret.image || String(ret.image).trim() === '') {
+          ret.image = DEFAULT_PILLAR_IMAGE;
+        }
+        ret.coverImage = ret.image;
         delete ret.__v;
         return ret;
       },
@@ -117,9 +135,23 @@ servicePillarSchema.pre('validate', function (next) {
   if (!this.tagline && this.shortDescription) {
     this.tagline = this.shortDescription;
   }
+  // Sync image aliases
+  if (!this.image && this.coverImage) {
+    this.image = this.coverImage;
+  }
+  if (!this.coverImage && this.image) {
+    this.coverImage = this.image;
+  }
+  if (!this.image || this.image.trim() === '') {
+    this.image = DEFAULT_PILLAR_IMAGE;
+    this.coverImage = DEFAULT_PILLAR_IMAGE;
+  }
   next();
 });
 
+// ============================================================================
+// SUB-SERVICE SCHEMA (SERVICE PACKAGES)
+// ============================================================================
 const subServiceSchema = new mongoose.Schema(
   {
     title: {
@@ -161,6 +193,11 @@ const subServiceSchema = new mongoose.Schema(
       default: 0,
       min: [0, 'Starting price cannot be negative'],
     },
+    price: {
+      type: Number,
+      default: 0,
+      min: [0, 'Price cannot be negative'],
+    },
     duration: {
       type: String,
       trim: true,
@@ -196,7 +233,16 @@ const subServiceSchema = new mongoose.Schema(
     image: {
       type: String,
       trim: true,
-      default: '',
+      default: DEFAULT_SERVICE_IMAGE,
+    },
+    coverImage: {
+      type: String,
+      trim: true,
+      default: DEFAULT_SERVICE_IMAGE,
+    },
+    galleryImages: {
+      type: [String],
+      default: [],
     },
     imagePublicId: {
       type: String,
@@ -220,6 +266,13 @@ const subServiceSchema = new mongoose.Schema(
       transform: (_doc, ret) => {
         ret.id = String(ret._id);
         ret.name = ret.title;
+        // Never return an empty image string
+        if (!ret.image || String(ret.image).trim() === '') {
+          ret.image = DEFAULT_SERVICE_IMAGE;
+        }
+        ret.coverImage = ret.image;
+        ret.price = ret.price || ret.startingPrice || 0;
+        ret.startingPrice = ret.startingPrice || ret.price || 0;
         delete ret.__v;
         return ret;
       },
@@ -241,6 +294,24 @@ subServiceSchema.pre('validate', function (next) {
         ? `${this.description.slice(0, 157)}...`
         : this.description;
   }
+  // Sync price aliases
+  if (!this.price && this.startingPrice) {
+    this.price = this.startingPrice;
+  }
+  if (!this.startingPrice && this.price) {
+    this.startingPrice = this.price;
+  }
+  // Sync image aliases
+  if (!this.image && this.coverImage) {
+    this.image = this.coverImage;
+  }
+  if (!this.coverImage && this.image) {
+    this.coverImage = this.image;
+  }
+  if (!this.image || this.image.trim() === '') {
+    this.image = DEFAULT_SERVICE_IMAGE;
+    this.coverImage = DEFAULT_SERVICE_IMAGE;
+  }
   next();
 });
 
@@ -251,5 +322,7 @@ subServiceSchema.index({
   features: 'text',
 });
 
-export const ServicePillar = mongoose.model('ServicePillar', servicePillarSchema);
-export const SubService = mongoose.model('SubService', subServiceSchema);
+export const ServicePillar =
+  mongoose.models.ServicePillar || mongoose.model('ServicePillar', servicePillarSchema);
+export const SubService =
+  mongoose.models.SubService || mongoose.model('SubService', subServiceSchema);
