@@ -29,7 +29,7 @@ const findInquiryByIdOrCustomId = async (idParam) => {
     const doc = await Inquiry.findById(idParam);
     if (doc) return doc;
   }
-  return await Inquiry.findOne({ customId: idParam.toUpperCase() });
+  return await Inquiry.findOne({ customId: String(idParam).toUpperCase() });
 };
 
 // ==========================================
@@ -57,6 +57,13 @@ export const submitPublicInquiry = asyncHandler(async (req, res) => {
     priority: value.priority || "Standard",
     message: value.message,
     status: "New Lead",
+    timeline: [
+      {
+        status: "New Lead",
+        date: formatDateTime(),
+        note: "Consultation inquiry received via online storefront form.",
+      },
+    ],
   });
 
   return res.status(201).json(
